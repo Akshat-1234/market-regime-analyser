@@ -21,8 +21,9 @@ On Windows PowerShell, activate with `.venv\Scripts\Activate.ps1`.
 
 ## Explore the dashboard
 
-[![Streamlit App](https://streamlit.io)](https://market-regime-analyser.streamlit.app/)
-
+<a href="https://streamlit.app">
+  <img src="https://shields.io" alt="Streamlit App">
+</a>
 
 | Page | What you can do |
 |---|---|
