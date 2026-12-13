@@ -1,12 +1,14 @@
-# Market Regime Live
+# Market Regime Analyser
 
-A Streamlit dashboard for checking a ticker's current regime and comparing long/cash rules. It answers two separate questions: does a Gaussian hidden Markov model (HMM) improve the volatility signal, and does using that signal to select a strategy improve simulated performance after costs?
+A Streamlit dashboard for identifying volatility regimes, inspecting historical trading signals, and comparing strategies after transaction costs. Search Yahoo Finance by company name or ticker symbol to explore an index, stock, ETF, currency pair, or cryptocurrency.
+
+The research asks whether a hidden Markov model (HMM) adds value beyond a simple rolling-volatility rule. In the recorded backtests, HMM-based Adaptive earned more than its rolling-volatility counterpart on all three markets tested. Buy-and-hold earned the most on all three, and an HMM filter reduced the return of a fixed trend-following rule.
 
 ![Market Regime Live dashboard](docs/dashboard.png)
 
-## Run the app
+## Run locally
 
-Use Python 3.11 or later.
+Use Python 3.11 or later. From the repository root:
 
 ```bash
 python -m venv .venv
@@ -15,23 +17,24 @@ python -m pip install -r requirements.txt
 python -m streamlit run app.py
 ```
 
-On Windows PowerShell, activate with `.venv\Scripts\Activate.ps1`. Choose a preset, enter an exact Yahoo Finance ticker, or use **Find a company or market** to search Yahoo Finance by name. Search results show the exchange and appear in the ticker dropdown. The dashboard shows the date and exchange time zone of the latest completed bar. For a same-day bar, Yahoo's session metadata must confirm that the regular session has ended. Bars and metadata can be delayed.
+On Windows PowerShell, activate with `.venv\Scripts\Activate.ps1`.
 
 ## Explore the dashboard
 
-Use the top navigation to switch between Overview, History, Strategies, Model health, and Research. The live pages share the selected ticker and its latest analysis for the session.
+| Page | What you can do |
+|---|---|
+| **Overview** | Check the latest completed session, volatility regime, trend, and strategy signals. |
+| **History** | Explore up to 15 years of regime assignments and inspect a specific signal, its execution date, and its eventual return. |
+| **Strategies** | Compare equity curves, annualized returns, drawdowns, trade counts, and time invested. Test the trend filters at 10 or 25 basis points per entry or exit. |
+| **Model health** | Inspect the training dates, fit warnings, state occupancy, and transition probability matrix. |
+| **Research** | Review and download the saved Nifty 50 and SPY state-count and feature/PCA comparisons. |
 
-- **Inspect a historical decision** to see what the model knew at the signal close, the next-close position, and the realized net return once the holding period ended.
-- **Model health and state transitions** shows the latest training window, stopping check, state usage and fitted transition probabilities. Suspect fits are flagged. If a regime cannot be produced, the price chart and fixed rule positions remain available.
-- **Compare costs and time invested** reruns the trend-rule comparison at 10 or 25 basis points per entry or exit.
-- **Research benchmarks** shows downloadable, saved Nifty 50 and SPY state-count and feature/PCA reports. The reports cover December 2011 through December 2026 and are separate from the currently selected ticker.
-
-## Pipeline
+## Model and backtest
 
 ```mermaid
 flowchart LR
     A[Yahoo Finance] --> B[Completed daily closes]
-    B --> C[Returns and trailing volatility]
+    B --> C[Log returns and rolling volatility]
     C --> D[Walk-forward HMM and volatility baseline]
     B --> E[63-session trend]
     D --> F[Strategy backtest]
@@ -42,58 +45,36 @@ flowchart LR
     F --> H
 ```
 
-- **Risk** uses a two-state diagonal Gaussian HMM on daily log returns and trailing 20-session volatility. Train on 252–756 prior observations, refit every 252 sessions, and choose among three seeds by training likelihood. Filter forward one session at a time. State names are relative to each fit's volatility means. The first state needs 273 daily prices.
-- **Trend** is the sign of the 63-session simple return outside a ±2% sideways band. It appears alongside HMM risk in the snapshot. The comparison table and Adaptive use HMM risk alone.
-- **Strategy** simulates buy-and-hold, a 50-day trend rule, a five-session pullback rule, and Adaptive. Signals at close t execute at close t+1 and earn the close t+1 to t+2 return. Adaptive learns from completed outcomes in the current risk state and uses buy-and-hold until it has 30 such outcomes. Costs apply to actual position changes. Cash earns zero.
-- **Confidence** is the state probability under the fitted model. The dashboard shows both probabilities and assignments in the current refit window. The estimate describes the model's next label.
+- **Regime model.** A two-state diagonal Gaussian HMM uses daily log returns and trailing 20-session volatility. Every 252 sessions, it refits on up to 756 prior feature observations, standardizes using the training window, and chooses among three seeds by training likelihood. The filter uses data available by each evaluation close. State names are relative to the fitted volatility means. The first estimate requires 273 daily prices.
+- **Trend.** The trailing 63-session simple return gives the dashboard its uptrend, sideways, or downtrend label, using a ±2% sideways band. Adaptive groups observations by HMM risk state.
+- **Execution.** The backtest compares buy-and-hold, 50-day trend following, a five-session pullback, and Adaptive. A signal at close `t` targets a position at close `t+1` and earns the return through close `t+2`. Adaptive learns from completed outcomes in the current risk state and starts with buy-and-hold until it has 30 such outcomes. Cash earns zero, and fees apply when positions change.
+- **Data freshness.** The dashboard displays the price date and exchange time zone. A same-day bar is included only when Yahoo's session metadata confirms the regular session has ended. Price and session metadata can be delayed.
 
 ## Reproduce the evaluation
 
 ```bash
 python evaluation.py SPY --start 2011-12-12 --end 2026-12-11 --output reports/spy
+python feature_study.py SPY --start 2011-12-12 --end 2026-12-11 --output reports/spy-features
 python -m unittest -v
 ```
 
-The CLI writes a price snapshot, seed and dependency metadata, 2–5 state comparison, forecast benchmark, realized-volatility profiles, strategy metrics, and equity CSV and HTML. Use `--input reports/spy/prices.csv` to rerun offline and `--seeds 42 7 19` to set initializations explicitly. The HTML chart uses Vega scripts loaded from a CDN. Tests mock Yahoo data and run in GitHub Actions.
+The evaluation exports a price snapshot, run metadata, the 2–5 state comparison, forecast and risk metrics, strategy benchmarks, and equity curves in CSV and HTML. The feature study compares the live inputs, the original four-feature set, a 16-feature OHLC set, and the same 16 features compressed to three principal components. It fits scaling and PCA on the training slice of each window. The comparison uses common evaluation dates and realized outcomes. Raw likelihoods across unlike feature spaces are excluded.
 
-## Compare the original features and PCA
-
-```bash
-python feature_study.py SPY --start 2011-12-12 --end 2026-12-11 --output reports/spy-features
-```
-
-This research command compares the live model's two inputs, the four inputs from the original notebook, the legacy 16-feature OHLC set, and that same 16-feature set compressed to three principal components. Every variant uses two hidden states and the same feature-valid dates, training windows and seeds. The scaler and PCA are fitted independently inside the training window. PCA state labels are ordered by their reconstructed mean volatility.
-
-The output includes model summaries, state counts per refit, fixed trend results at 10 basis points per position change, and the OHLC snapshot. To rerun it offline, pass `--input reports/spy-features/prices.csv`. Compare the variants using subsequent realized volatility, state usage, and trading results. Likelihoods in different feature spaces are excluded from the comparison. The shared warmup changes refit dates relative to the standalone evaluation.
-
-In the retrospective Nifty 50 and SPY runs from December 2011 through December 2026, the 16-feature versions had fewer full refit windows with an unused state. PCA retained about 63% of training variance on Nifty and 67% on SPY. The PCA-filtered trend rule returned 0.74% annualized on Nifty and 2.13% on SPY, versus 6.47% and 4.70% for the unfiltered trend rule. PCA helped the filtered variant relative to the uncompressed feature set on SPY, while the Nifty result moved the other way. These are exploratory comparisons on already-inspected markets.
-
-## Does the HMM improve a fixed strategy?
-
-The same evaluation command writes `trend_filters.csv`. It compares the 50-day trend rule on its own, gated by the rolling-volatility threshold, and gated by the two-state HMM. Both filters allow an otherwise valid trend trade only in their lower-volatility state. All three use the same signal dates, next-close execution and two cost assumptions. Alongside net return and drawdown, the report shows the share of scored holding periods spent invested and the number of entries and exits. Exposure can differ across the filters, so the comparison measures the combined effect of exposure and its timing.
-
-At 10 basis points per entry or exit, the unfiltered trend rule had the highest annualized return and smallest maximum drawdown of these three variants on every ticker.
-
-| Ticker | Trend only | Trend + volatility threshold | Trend + HMM filter |
-|---|---:|---:|---:|
-| Nifty 50 | 6.47% | 2.98% | 3.05% |
-| SPY | 4.70% | 1.35% | 2.81% |
-| EFA | 3.24% | −0.18% | 1.42% |
-
-At 25 basis points the unfiltered rule also led on both metrics. The filters reduced time invested. For example, on SPY the unfiltered rule held the asset 73.7% of the time, the threshold filter 49.2%, and the HMM filter 60.1%.
+Use `--input reports/spy/prices.csv` to replay the main evaluation offline, or point the feature study at its own OHLC snapshot. The HTML chart loads Vega from a CDN. The test suite mocks Yahoo Finance and covers look-ahead leakage, trade timing, cost calculation, and dashboard behavior. GitHub Actions is configured to run the suite.
 
 ## Recorded results
 
-Annualized net returns at 10 basis points per entry or exit, signals dated December 2011 through December 2026. Nifty and SPY informed earlier design work. EFA is an additional retrospective ticker check using the same settings.
+Annualized net returns after 10 basis points per entry or exit, with signals dated December 2011 through December 2026.
 
-| Ticker | Buy and hold | Adaptive HMM | Adaptive rolling-volatility baseline |
+| Market | Buy-and-hold | Adaptive HMM | Adaptive rolling volatility |
 |---|---:|---:|---:|
 | Nifty 50 | 11.90% | 10.41% | 9.15% |
 | SPY | 14.32% | 14.07% | 13.89% |
 | EFA | 7.96% | 7.19% | 5.90% |
 
-The baseline splits trailing volatility at the median of the same prior training window. HMM Adaptive led that baseline on these runs, and buy-and-hold led the strategy comparison. Two-state fits agreed most often across seeds. In the within-refit next-label test, HMM Brier scores were 0.029, 0.026, and 0.023 versus 0.037, 0.034, and 0.026 for persistence, respectively. Those scores describe HMM labels. Realized risk is evaluated separately in `risk.csv`. Results are retrospective, and small differences lack statistical uncertainty estimates. Some alternate-state fits emitted convergence warnings.
+- **Fixed trend rule.** The unfiltered 50-day trend strategy had higher annualized returns and lower maximum drawdowns than both filtered versions on all three markets at both cost levels. The report includes time invested because the filters change both exposure and its timing.
+- **Feature study.** The 16-feature versions had fewer full refit windows with unused states on Nifty 50 and SPY. PCA improved the filtered strategy relative to the uncompressed version on SPY, from 1.07% to 2.13% annualized, and lowered it on Nifty 50, from 0.86% to 0.74%.
+- **Forecast.** Within refit windows, HMM next-label Brier scores were 0.029, 0.026, and 0.023 for Nifty 50, SPY, and EFA, versus 0.037, 0.034, and 0.026 for persistence. This measures prediction of the model’s next label. The realized-volatility comparison is available in `risk.csv`.
 
-## Share a demo
+These are retrospective results. Nifty 50 and SPY informed the design, and EFA was an additional historical check. Small differences lack statistical uncertainty estimates, and some alternate-state fits emitted convergence warnings.
 
-To deploy on [Streamlit Community Cloud](https://share.streamlit.io/), extract the ZIP and put the contents of the `market-regime-live` folder at the root of a GitHub repository. In Community Cloud, choose that repository and branch, set the main file path to `app.py`, and deploy. Use Python 3.12 in Advanced settings for the version used in CI. Dependencies install from `requirements.txt`; no Yahoo Finance API key is required. This is an AI-assisted project. A contributor can document the benchmark, validation, or engineering work they personally completed.
