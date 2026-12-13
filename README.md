@@ -21,6 +21,9 @@ On Windows PowerShell, activate with `.venv\Scripts\Activate.ps1`.
 
 ## Explore the dashboard
 
+[![Streamlit App](https://streamlit.io)](https://market-regime-analyser.streamlit.app/)
+
+
 | Page | What you can do |
 |---|---|
 | **Overview** | Check the latest completed session, volatility regime, trend, and strategy signals. |
