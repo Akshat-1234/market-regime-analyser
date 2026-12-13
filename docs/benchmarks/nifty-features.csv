@@ -1,0 +1,5 @@
+Model,Sessions,Unused state in complete windows,Complete windows,Lower state next-20-day daily vol,Higher state next-20-day daily vol,Mean PCA variance retained
+Current 2 features,3683,3,13,0.008047556863653355,0.011116959054686158,
+Original 4 features,3683,2,13,0.008185951781740182,0.010912267938953845,
+Broad 16 features,3683,1,13,0.007935239993639737,0.01081849628488814,
+Broad 16 + PCA (3 PCs),3683,1,13,0.00793160776332115,0.010649730218263872,0.6252555191504743

@@ -1,0 +1,8 @@
+altair>=5,<7
+hmmlearn>=0.3.3,<0.4
+numpy>=1.26,<3
+pandas>=2.2,<3
+scikit-learn>=1.4,<2
+streamlit>=1.46,<2
+threadpoolctl>=3,<4
+yfinance>=0.2.65,<2
